@@ -59,6 +59,7 @@ def scan_duplicates(root: str | os.PathLike[str], *, follow_symlinks: bool = Fal
     errors: list[ScanError] = []
     candidates_by_size: dict[int, list[tuple[Path, os.stat_result]]] = defaultdict(list)
     seen_inodes: set[tuple[int, int]] = set()
+    seen_directories: set[tuple[int, int]] = set()
 
     def record_walk_error(error: OSError) -> None:
         errors.append(ScanError(str(error.filename or base), str(error)))
@@ -67,7 +68,20 @@ def scan_duplicates(root: str | os.PathLike[str], *, follow_symlinks: bool = Fal
         base, followlinks=follow_symlinks, onerror=record_walk_error
     ):
         current_path = Path(current)
-        if not follow_symlinks:
+        if follow_symlinks:
+            try:
+                directory_info = current_path.stat()
+            except OSError as error:
+                errors.append(ScanError(str(current_path), str(error)))
+                directories[:] = []
+                continue
+            directory_inode = (directory_info.st_dev, directory_info.st_ino)
+            if directory_info.st_ino and directory_inode in seen_directories:
+                directories[:] = []
+                continue
+            if directory_info.st_ino:
+                seen_directories.add(directory_inode)
+        else:
             directories[:] = [
                 name for name in directories if not (current_path / name).is_symlink()
             ]
