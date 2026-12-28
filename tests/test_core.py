@@ -54,6 +54,23 @@ class ScanDuplicatesTests(unittest.TestCase):
 
             self.assertEqual(result.groups, ())
 
+    def test_follow_symlinks_terminates_on_directory_cycles(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            nested = root / "nested"
+            nested.mkdir()
+            (nested / "one").write_text("same", encoding="utf-8")
+            (nested / "two").write_text("same", encoding="utf-8")
+            try:
+                (nested / "cycle").symlink_to(root, target_is_directory=True)
+            except (NotImplementedError, OSError) as error:
+                self.skipTest(f"directory symlinks are unavailable: {error}")
+
+            result = scan_duplicates(root, follow_symlinks=True)
+
+            self.assertEqual(len(result.groups), 1)
+            self.assertEqual(result.errors, ())
+
     def test_deduplicates_hard_links(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
